@@ -198,9 +198,22 @@ impl X {
         self.req(62, 0, &[a + 4, a, a + 3, 0, 0, word(w, h)], &[]);
         self.req(54, 0, &[a + 4], &[]);
         self.flush();
+        let mut hidden = false;
+        let mut resize = None;
         loop {
             let mut f = [self.fd as u32, 1];
-            if sys(7, f.as_mut_ptr() as _, 1, next.saturating_sub(now()), 0) == 0 {
+            if sys(
+                7,
+                f.as_mut_ptr() as _,
+                1,
+                if hidden {
+                    usize::MAX
+                } else {
+                    next.saturating_sub(now())
+                },
+                0,
+            ) == 0
+            {
                 return None;
             }
             let mut e = [0; 32];
@@ -208,7 +221,12 @@ impl X {
             match e[0] {
                 0 => fail(b"Erro X11: confira fontes 8x13 e 9x15bold\n"),
                 161 if get(&e, 12) == self.quit => exit(0),
-                2 | 4 | 12 | 22 => return Some(e),
+                // X11 UnmapNotify/MapNotify. Keep WM_CLOSE responsive while asleep.
+                18 => hidden = true,
+                19 if hidden => return Some(resize.unwrap_or(e)),
+                22 if hidden => resize = Some(e),
+                12 if e[16] != 0 || e[17] != 0 => (),
+                2 | 4 | 12 | 22 if !hidden => return Some(e),
                 _ => (),
             }
         }

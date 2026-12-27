@@ -282,7 +282,7 @@ const BG: u32 = 0x101724;
 const RED: u32 = 0xff9696;
 unsafe fn arg<'a>(p: *const u8) -> &'a [u8] {
     let mut n = 0;
-    while *p.add(n) != 0 {
+    while p.add(n).read_volatile() != 0 {
         n += 1
     }
     core::slice::from_raw_parts(p, n)
