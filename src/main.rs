@@ -329,6 +329,11 @@ unsafe fn start(stack: *const usize) -> ! {
     } else {
         Some(x::X::open(display, &file.0))
     };
+    let mut panel = false;
+    let mut gpu = txt(b"F3   Consultar GPU NVIDIA");
+    let mut last = [0usize; 4];
+    let mut stamp = 0usize;
+    let mut rates = [0usize; 4];
     let (mut w, mut h) = (840i32, 640i32);
     let (mut query, mut offset, mut sort, mut desc, mut selected, mut confirm, mut msg) = (
         txt(b""),
@@ -600,10 +605,56 @@ unsafe fn start(stack: *const usize) -> ! {
                 title.as_bytes(),
             )
         }
+        c.label(
+            270,
+            31,
+            13,
+            BLUE,
+            if panel {
+                b"F2 Processos"
+            } else {
+                b"F2 Recursos"
+            },
+        );
+        if panel {
+            let time = now();
+            if time - stamp >= 1000 {
+                let curr = counters();
+                for i in 0..4 {
+                    rates[i] = if stamp == 0 {
+                        0
+                    } else {
+                        curr[i].saturating_sub(last[i]) * 1000 / (time - stamp) / 1024
+                    };
+                }
+                stamp = time;
+                last = curr;
+            }
+            resources(c, w, h, rates);
+            c.label(24, h - 12, 13, GREEN, gpu.s());
+        }
         let Some(event) = c.finish(w, h, next) else {
             continue;
         };
         let coord = |i: usize| u16::from_le_bytes([event[i], event[i + 1]]) as i32;
+        if (event[0] == 2 && c.key(&event) == 0xffbf)
+            || (event[0] == 4 && (260..390).contains(&coord(24)) && coord(26) < 46)
+        {
+            panel = !panel;
+            stamp = 0;
+            selected = None;
+            confirm = false;
+            continue;
+        }
+        if panel && event[0] != 22 {
+            if event[0] == 2 && c.key(&event) == 0xffc0 {
+                gpu = gpu_snapshot(stack.add(*stack + 2));
+            }
+            if event[0] == 2 && c.key(&event) == 0xff1b {
+                panel = false;
+            }
+            continue;
+        }
         match event[0] {
             22 => {
                 w = coord(20);
@@ -702,3 +753,130 @@ unsafe extern "C" fn memcmp(a: *const u8, b: *const u8, n: usize) -> i32 {
     0
 }
 global_asm!(".global bcmp", "bcmp=memcmp");
+
+fn counters() -> [usize; 4] {
+    let mut buf = [0; 16384];
+    let mut total = [0; 4];
+    for row in load(b"/proc/net/dev\0", &mut buf).split(|&b| b == 10) {
+        if let Some(i) = row.iter().position(|&b| b == 58) {
+            if row[..i].ends_with(b"lo") {
+                continue;
+            }
+            let mut fields = row[i + 1..]
+                .split(|b| b.is_ascii_whitespace())
+                .filter(|v| !v.is_empty());
+            total[0] += number(fields.next().unwrap_or_default());
+            total[1] += number(fields.nth(7).unwrap_or_default());
+        }
+    }
+    for row in load(b"/proc/diskstats\0", &mut buf).split(|&b| b == 10) {
+        let mut fields = row
+            .split(|b| b.is_ascii_whitespace())
+            .filter(|v| !v.is_empty());
+        let dev = fields.nth(2).unwrap_or_default();
+        if !(dev.starts_with(b"nvme") && !dev.contains(&b'p')
+            || (dev.starts_with(b"sd") || dev.starts_with(b"vd"))
+                && dev.last().is_some_and(u8::is_ascii_alphabetic))
+        {
+            continue;
+        }
+        total[2] += number(fields.nth(2).unwrap_or_default()) * 512;
+        total[3] += number(fields.nth(3).unwrap_or_default()) * 512;
+    }
+    total
+}
+fn resources(c: &mut x::X, w: i32, h: i32, rates: [usize; 4]) {
+    c.rect(0, 112, w, h - 112, BG);
+    for i in 0..2 {
+        let mut line = txt(if i == 0 {
+            b"Rede   entrada / saida    "
+        } else {
+            b"Disco   leitura / escrita    "
+        });
+        line.num(rates[2 * i])
+            .add(b" / ")
+            .num(rates[2 * i + 1])
+            .add(b" KiB/s");
+        c.label(24, 149 + i as i32 * 30, 15, GREEN, line.s());
+    }
+    let mut fs = [0usize; 16];
+    if sys(137, c"/".as_ptr() as _, fs.as_mut_ptr() as _, 0, 0) == 0 {
+        c.label(
+            24,
+            210,
+            15,
+            FG,
+            txt(b"Espaco livre em /   ")
+                .dec(fs[4] * fs[1] * 10 / (1 << 30))
+                .add(b" GiB")
+                .s(),
+        );
+    }
+    let mut y = 250;
+    let mut b = [0u8; 64];
+    for i in 0..24 {
+        let mut dir = txt(b"/sys/class/hwmon/hwmon");
+        dir.num(i);
+        let val = load(txt(dir.s()).add(b"/temp1_input\0").s(), &mut b);
+        if val.is_empty() {
+            continue;
+        }
+        let temp = number(val);
+        let name = load(txt(dir.s()).add(b"/name\0").s(), &mut b).trim_ascii();
+        if y < h - 30 {
+            c.label(
+                24,
+                y,
+                14,
+                BLUE,
+                txt(name).add(b"   ").dec(temp / 100).add(b" C").s(),
+            );
+            y += 24;
+        }
+    }
+}
+
+// Explicit request only. Never wake a discrete GPU during normal sampling.
+fn gpu_snapshot(env: *const usize) -> Text {
+    let mut pipe = [0i32; 2];
+    let mut result = txt(b"F3   GPU indisponivel");
+    if sys(293, pipe.as_mut_ptr() as _, 0x80000, 0, 0) != 0 {
+        return result;
+    }
+    let (rd, wr) = (pipe[0] as usize, pipe[1] as usize);
+    let pid = sys(57, 0, 0, 0, 0);
+    if pid == 0 {
+        close(rd);
+        sys(33, wr, 1, 0, 0);
+        let cmd = c"/usr/bin/nvidia-smi".as_ptr();
+        let args = [
+            cmd,
+            c"--query-gpu=name,utilization.gpu,memory.used,temperature.gpu".as_ptr(),
+            c"--format=csv,noheader".as_ptr(),
+            core::ptr::null(),
+        ];
+        sys(59, cmd as _, args.as_ptr() as _, env as _, 0);
+        exit(1)
+    }
+    close(wr);
+    if pid <= i32::MAX as usize {
+        let mut poll = [rd as u32, 1];
+        if sys(7, poll.as_mut_ptr() as _, 1, 1500, 0) == 1 {
+            let mut buf = [0u8; 128];
+            let n = sys(0, rd, buf.as_mut_ptr() as _, buf.len(), 0);
+            if n > 0 && n <= buf.len() {
+                result = txt(b"F3   ");
+                result
+                    .add(buf[..n].split(|&b| b == 10).next().unwrap_or_default())
+                    .add(b" C");
+            }
+        } else {
+            sys(62, pid, 9, 0, 0);
+        }
+        close(rd);
+        sys(61, pid, 0, 0, 0);
+    } else {
+        close(rd)
+    }
+    result
+}
