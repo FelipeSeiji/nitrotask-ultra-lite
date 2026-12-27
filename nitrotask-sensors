@@ -1,0 +1,67 @@
+#!/usr/bin/python3
+"""Instale em ~/.local/bin com chmod +x. GTK3 opcional para o painel, --once para texto."""
+from pathlib import Path
+import sys,time,shutil,subprocess
+def read(p):
+    try: return p.read_text().strip()
+    except OSError: return ''
+prev={}
+def sample():
+    now=time.monotonic()
+    def rate(name,n):
+        stamp,old=prev.get(name,(now,n))
+        prev[name]=(now,n)
+        return max(0,n-old)/max(now-stamp,.001)/1048576
+    lines=['REDE   •   entrada / saída']
+    for p in sorted(Path('/sys/class/net').glob('*')):
+        if p.name=='lo': continue
+        v=[rate(str(p)+k,int(read(p/'statistics'/k) or 0)) for k in ('rx_bytes','tx_bytes')]
+        lines.append(f'{p.name:18} {v[0]:8.2f} / {v[1]:8.2f} MiB/s')
+    lines+=['','DISCO   •   leitura / gravação']
+    for p in sorted(Path('/sys/block').glob('*')):
+        if p.name.startswith(('loop','ram')): continue
+        data=read(p/'stat').split()
+        if len(data)>6:
+            v=[rate(str(p)+str(k),int(data[k])*512) for k in (2,6)]
+            lines.append(f'{p.name:18} {v[0]:8.2f} / {v[1]:8.2f} MiB/s')
+    total,used,free=shutil.disk_usage('/')
+    lines+= [f'Raiz   {used/2**30:.1f} GiB usados   {free/2**30:.1f} GiB livres','','GPU']
+    gpu=[]
+    for p in Path('/sys/class/drm').glob('card[0-9]*/device/gpu_busy_percent'):
+        v=read(p)
+        if v: gpu.append(p.parents[1].name+'   '+v+'%')
+    if shutil.which("nvidia-smi") and not any(read(p)=="suspended" for p in Path("/sys/bus/pci/drivers/nvidia").glob("*/power/runtime_status")):
+        try:
+            v=subprocess.check_output(['nvidia-smi','--query-gpu=name,utilization.gpu,memory.used,temperature.gpu','--format=csv,noheader'],timeout=1,text=True,stderr=subprocess.DEVNULL)
+            gpu.append(v.strip()+' °C')
+        except (OSError,subprocess.SubprocessError): pass
+    lines+=gpu or ['Sem dados do driver']
+    lines+=['','TEMPERATURAS']
+    for p in sorted(Path('/sys/class/hwmon').glob('*/temp*_input')):
+        label=read(p.with_name(p.name.replace('input','label'))) or p.stem
+        value=read(p)
+        if value.lstrip('-').isdigit():
+            lines.append(f'{read(p.parent/"name")}   {label}   {int(value)/1000:.1f} °C')
+    return '\n'.join(lines)
+if '--once' in sys.argv:
+    sample()
+    time.sleep(1)
+    print(sample())
+else:
+    import gi
+    gi.require_version('Gtk','3.0')
+    from gi.repository import Gtk,GLib
+    w=Gtk.Window(title='NitroTask • Recursos')
+    w.set_default_size(590,520)
+    scroll=Gtk.ScrolledWindow()
+    w.add(scroll)
+    text=Gtk.Label(xalign=0,yalign=0,margin=20,selectable=True)
+    scroll.add(text)
+    def refresh():
+        text.set_text(sample())
+        return True
+    refresh()
+    GLib.timeout_add_seconds(3,refresh)
+    w.connect('destroy',lambda *_: Gtk.main_quit())
+    w.show_all()
+    Gtk.main()
