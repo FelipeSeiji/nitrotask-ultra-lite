@@ -1,2 +1,11 @@
-# nitrotask-ultra-lite
-Gerenciador de processos em Rust no_std para Linux x86-64 com X11 e XWayland.
+# NitroTask Ultra Lite 0.3.0
+
+Linux x86-64 com /proc, páginas de 4 KiB, kernel 5.3+ para sinais, X11 ou XWayland local de 24 bits, fontes 8x13 e 9x15bold. Testado no Debian 13 com KDE. Execute `./nitrotask` ou `./nitrotask --snapshot` para listar os 15 maiores consumidores de memória no terminal. Para instalar no menu use `./instalar.sh` sem sudo. Remova ~/.local/bin/nitrotask e ~/.local/share/applications/nitrotask.desktop para desinstalar.
+
+Compile com `./build.sh` usando rustc 1.85.1, GCC e GNU ld. A versão usa Rust no_std, chamadas diretas ao Linux e protocolo X11. A compilação usa rustc diretamente, sem Cargo. Compatibilidade limitada à primeira tela local, socket /tmp/.X11-unix, autenticação MIT-MAGIC-COOKIE-1 nos primeiros 2 KiB de XAUTHORITY ou ~/.Xauthority. Busca ASCII, nomes exibidos em Latin-1. Janela recomendada de pelo menos 720 × 400.
+
+Digite um nome ou PID e use Esc para limpar. Clique no cabeçalho para ordenar. Role com a roda ou Page Up e Page Down. Selecione a linha e confira o PID. Pausar envia SIGSTOP imediatamente. Selecione novamente para retomar com SIGCONT. Encerrar pede confirmação antes de enviar SIGTERM, que pode ser ignorado. Evite pausar processos essenciais. As ações verificam o usuário, PID e instante de início e usam pidfd.
+
+Amostragem de um segundo com histórico de 60 pontos. CPU é a fração da capacidade total. RAM global usa MemTotal menos MemAvailable. RAM de cada processo usa RSS de /proc/PID/stat. Processos inacessíveis são omitidos. Limite de 65.536 processos. A ordenação por inserção pode ficar lenta em listas muito grandes.
+
+Em 12 leituras de /proc/PID/smaps_rollup a cada 600 ms com janela aberta e cerca de 328 processos, RSS de 72 KiB. O espaço virtual reservado para tabelas é 3.200 KiB, com páginas físicas usadas sob demanda. O RSS pode ultrapassar 100 kB com mais processos ou ambiente diferente. Não inclui fontes e pixmap mantidos pelo servidor X11. Para repetir, inicie ./nitrotask em segundo plano e consulte grep '^Rss:' /proc/$!/smaps_rollup no mesmo shell.
