@@ -1,10 +1,10 @@
-# NitroTask Ultra Lite 0.3.0
+# NitroTask Ultra Lite 0.3.1
 
 ## Janela principal
 
 Na janela principal, F2 alterna entre a lista de processos e os recursos. O painel mostra rede, disco, espaço livre e temperaturas disponibilizadas pelo Linux. F3 consulta a GPU NVIDIA com nvidia-smi sob demanda. Esc retorna à lista. O painel integrado dispensa GTK. A execução de nvidia-smi pode consumir memória adicional.
 
-Estas alterações estão no código-fonte da branch principal. Para usá-las, recompile o projeto. Pacotes anteriores podem não incluir esses atalhos.
+Os executáveis desta versão incluem os atalhos descritos acima.
 
 
 ## Script auxiliar
