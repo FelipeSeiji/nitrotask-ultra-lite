@@ -1,6 +1,13 @@
 # NitroTask Ultra Lite 0.3.0
 
-## Complemento opcional
+## Janela principal
+
+Na janela principal, F2 alterna entre a lista de processos e os recursos. O painel mostra rede, disco, espaço livre e temperaturas disponibilizadas pelo Linux. F3 consulta a GPU NVIDIA com nvidia-smi sob demanda. Esc retorna à lista. O painel integrado dispensa GTK. A execução de nvidia-smi pode consumir memória adicional.
+
+Estas alterações estão no código-fonte da branch principal. Para usá-las, recompile o projeto. Pacotes anteriores podem não incluir esses atalhos.
+
+
+## Script auxiliar
 
 Mostra taxas de rede e disco, espaço disponível, temperaturas e atividade da GPU quando o driver fornece os dados. O painel GTK3 usa python3-gi e atualiza a cada três segundos. `nitrotask-sensors --once` usa apenas a biblioteca padrão do Python e coleta uma amostra no terminal. O painel roda separado do monitor de processos e não inicia em segundo plano.
 
