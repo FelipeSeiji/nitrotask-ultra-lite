@@ -1,5 +1,16 @@
 # NitroTask Ultra Lite 0.3.0
 
+## Complemento opcional
+
+Mostra taxas de rede e disco, espaço disponível, temperaturas e atividade da GPU quando o driver fornece os dados. O painel GTK3 usa python3-gi e atualiza a cada três segundos. `nitrotask-sensors --once` usa apenas a biblioteca padrão do Python e coleta uma amostra no terminal. O painel roda separado do monitor de processos e não inicia em segundo plano.
+
+Depois de instalar o programa principal, execute na raiz do repositório:
+
+```sh
+install -Dm755 nitrotask-sensors "$HOME/.local/bin/nitrotask-sensors"
+```
+
+
 Linux x86-64 com /proc, páginas de 4 KiB, kernel 5.3+ para sinais, X11 ou XWayland local de 24 bits, fontes 8x13 e 9x15bold. Testado no Debian 13 com KDE. Execute `./nitrotask` ou `./nitrotask --snapshot` para listar os 15 maiores consumidores de memória no terminal. Para instalar no menu use `./instalar.sh` sem sudo. Remova ~/.local/bin/nitrotask e ~/.local/share/applications/nitrotask.desktop para desinstalar.
 
 Compile com `./build.sh` usando rustc 1.85.1, GCC e GNU ld. A versão usa Rust no_std, chamadas diretas ao Linux e protocolo X11. A compilação usa rustc diretamente, sem Cargo. Compatibilidade limitada à primeira tela local, socket /tmp/.X11-unix, autenticação MIT-MAGIC-COOKIE-1 nos primeiros 2 KiB de XAUTHORITY ou ~/.Xauthority. Busca ASCII, nomes exibidos em Latin-1. Janela recomendada de pelo menos 720 × 400.
