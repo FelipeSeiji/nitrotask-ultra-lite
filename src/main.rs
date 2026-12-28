@@ -1,5 +1,6 @@
 #![no_std]
 #![no_main]
+mod batch;
 use core::arch::{asm, global_asm};
 global_asm!(".global _start", "_start:", "mov rdi,rsp", "call start");
 #[panic_handler]
@@ -344,10 +345,22 @@ unsafe fn start(stack: *const usize) -> ! {
         false,
         txt(b""),
     );
+    let mut last_input = now();
+    let mut interval = 1000;
     loop {
         if now() >= next {
             a.sample(ts);
-            next = now() + 1000
+            // Reuse the existing measurements. Keep interactive refresh fast.
+            let busy =
+                a.hist[59][0] >= 850 || (a.mem > 0 && a.mem.saturating_sub(a.used) < 256 * 1024);
+            interval = if now().saturating_sub(last_input) < 3000 {
+                1000
+            } else if busy {
+                3000
+            } else {
+                2000
+            };
+            next = now() + interval
         }
         let rows = ((h - 234) / 28).max(1) as usize;
         let cols = [22, w - 478, w - 365, w - 260, w - 152];
@@ -429,7 +442,12 @@ unsafe fn start(stack: *const usize) -> ! {
             30,
             13,
             DIM,
-            txt(b"").num(a.n).add(b" processos / 1 s").s(),
+            txt(b"")
+                .num(a.n)
+                .add(b" processos / ")
+                .num(interval / 1000)
+                .add(b" s")
+                .s(),
         );
         for j in 0..2 {
             let x = 16 + j as i32 * (w / 2);
@@ -446,7 +464,7 @@ unsafe fn start(stack: *const usize) -> ! {
                     .s(),
             );
             if j == 0 {
-                c.label(x + 12, 95, 12, DIM, b"Ultimos 60 s")
+                c.label(x + 12, 95, 12, DIM, b"60 amostras")
             } else {
                 c.label(
                     x + 12,
@@ -636,6 +654,11 @@ unsafe fn start(stack: *const usize) -> ! {
         let Some(event) = c.finish(w, h, next) else {
             continue;
         };
+        if matches!(event[0], 2 | 4 | 19) {
+            last_input = now();
+            interval = 1000;
+            next = next.min(last_input + 1000);
+        }
         let coord = |i: usize| u16::from_le_bytes([event[i], event[i + 1]]) as i32;
         if (event[0] == 2 && c.key(&event) == 0xffbf)
             || (event[0] == 4 && (260..390).contains(&coord(24)) && coord(26) < 46)

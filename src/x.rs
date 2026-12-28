@@ -4,7 +4,7 @@ pub struct X {
     win: u32,
     depth: u8,
     quit: u32,
-    buf: [u8; 2048],
+    buf: [u8; 1024],
     n: usize,
     keys: [u32; 512],
 }
@@ -21,7 +21,7 @@ impl X {
     }
     fn req(&mut self, op: u8, arg: u8, data: &[u32], extra: &[u8]) {
         let len = 1 + data.len() + extra.len().div_ceil(4);
-        if self.n + 4 * len > 2048 {
+        if self.n + 4 * len > self.buf.len() {
             self.flush()
         }
         let b = &mut self.buf[self.n..self.n + 4 * len];
@@ -73,7 +73,7 @@ impl X {
             win: 0,
             depth: 0,
             quit: 0,
-            buf: [0; 2048],
+            buf: [0; 1024],
             n: 0,
             keys: [0; 512],
         };
@@ -218,6 +218,9 @@ impl X {
             }
             let mut e = [0; 32];
             self.read(&mut e);
+            if !hidden && matches!(e[0], 12 | 22) {
+                batch::damage(self.fd, &mut e, 192);
+            }
             match e[0] {
                 0 => fail(b"Erro X11: confira fontes 8x13 e 9x15bold\n"),
                 161 if get(&e, 12) == self.quit => exit(0),
