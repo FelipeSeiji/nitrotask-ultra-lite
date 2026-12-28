@@ -1,5 +1,7 @@
 # NitroTask Ultra Lite 0.3.2
 
+As instruções de compilação abaixo valem para a branch principal. Os pacotes de versões anteriores podem conter auxiliares antigos.
+
 ## Renderização adaptativa em v0.3.2
 
 O monitor atualiza a cada segundo durante a interação e a cada dois segundos após três segundos de inatividade. Sob carga alta, o intervalo em repouso sobe para três segundos. A coleta pausa quando o X11 oculta a janela.
@@ -11,13 +13,14 @@ Na janela principal, F2 alterna entre a lista de processos e os recursos. O pain
 Os executáveis desta versão incluem os atalhos descritos acima.
 
 
-## Script auxiliar
+## Auxiliar em Rust
 
-Mostra taxas de rede e disco, espaço disponível, temperaturas e atividade da GPU quando o driver fornece os dados. O painel GTK3 usa python3-gi e atualiza a cada três segundos. `nitrotask-sensors --once` usa apenas a biblioteca padrão do Python e coleta uma amostra no terminal. O painel roda separado do monitor de processos e não inicia em segundo plano.
+Mostra taxas de rede e disco, espaço disponível, temperaturas e atividade da GPU quando o driver fornece os dados. O painel GTK3 atualiza a cada três segundos. `nitrotask-sensors --once` usa o comando df e coleta uma amostra no terminal. O painel roda separado do monitor de processos e não inicia em segundo plano.
 
 Depois de instalar o programa principal, execute na raiz do repositório:
 
 ```sh
+rustc --edition=2021 -O -C strip=symbols sensors.rs -o nitrotask-sensors
 install -Dm755 nitrotask-sensors "$HOME/.local/bin/nitrotask-sensors"
 ```
 

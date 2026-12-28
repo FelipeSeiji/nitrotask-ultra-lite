@@ -13,3 +13,6 @@ Icon=utilities-system-monitor
 Terminal=false
 Categories=System;Monitor;
 DESKTOP
+if [ -x nitrotask-sensors ]; then
+  install -m755 nitrotask-sensors "$HOME/.local/bin/"
+fi
